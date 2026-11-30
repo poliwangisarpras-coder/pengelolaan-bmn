@@ -1,0 +1,71 @@
+5:28:36 AM	Info	🔐 AKUN ADMIN MASTER (catat sekarang — hanya tampil sekali, ganti sandi setelah login pertama)
+5:28:36 AM	Info	   Username  : admin
+5:28:36 AM	Info	   Kata sandi: aNwHd4aXjTGf
+5:28:36 AM	Info		doni1234
+5:28:36 AM	Info	✅ Setup selesai.
+5:28:36 AM	Info	   Spreadsheet : https://docs.google.com/spreadsheets/d/1FolLESVZwdZ3VFiCaJkikIH53Q39qUU1HpnVTJKdQaQ/edit
+5:28:36 AM	Info	   Folder Drive: https://drive.google.com/drive/folders/1fbeMPyFg6vuhkR0iZ7pm_cwnqnTpyOhT
+5:28:36 AM	Info	   Langkah berikut: Deploy → New deployment → Web app (Execute as: Me, Access: Anyone).
+
+
+pada saat user ingin menghapus data pada daftar transaksi penggunaan ketika pada kolom status sudah terisi dengan data "Dikembalikan" maka user tidak bisa menghapusnya karena sudah dikembalikan 
+agar dapat mengahapus data tersebut maka user harus menghapus terlebih dahulu pada data pengembaliannya untuk mengosongkan statusnya terlebih dahulu agar 
+tidak terjadi bentrok data atau ketidak sinkronan data  (sudah)
+
+
+menu edit juga harus disinkronkan dengan data pengembalian (sudah)
+
+ketika menghapus file tambahkan file loading (sudah)
+
+
+pada halaman penggunaan tambahkan pada kolom merk pada data merk yang dikeluarkan berikan keterangan nup nya juga 
+
+0.hai bro aq mau mengganti susuna kode pada Daftar Pemindahan dengan susunan nomor3 digit/FPB.BMN/tahun  ketika ganti tahun maka nomer kembali ke angka awal  . angka auto incremen ia bro
+
+
+1. pada detail penggunaaan ketika user telah mengupload file Unggah Scan Surat Bertanda Tangan maka file tersebut munculkan di detail dan ketika diklik new tap file pdfnya
+dan tambahkan pada aksi ketika user telah upload file surat berttd ketika diklik akan new tap membuka file pdfnya 
+
+2. menurut saya sebelum diupload filenya tolong direname terlebih dahulu agar lebih rapi dan namanya lebih tersetruktur
+
+3. detail penggunaan harusnya pada saat file scannya sudah ada atau terupload user mau upload lagi file yang lama harap dihapus jadi gak sampai ada 2 file scan yang tampil 
+cukup 1 .. 
+
+4. lalu ketika user cetak surat dan laporan gak perlu disimpan di googledrivenya disimpan digoogle drive 
+
+5. ketika hapus data tolong disinkronkan pada file upload yang dittd harap dihapus juga agar tetap sinkron
+
+6. hai bro saya ingin membuat tambahan tombol yaitu setting pimpinan pada halaman penggunaan fungsinya jadi ketika 
+tombol diklik nanti muncul dialog dropdown data daftar pegawai user dapat memilih nya dan menyimpan nya ...
+ fungsinya digunakan untuk cetak surat penggunaan dimana didalamnya terdapat nama pimpinan dan nipnya .. 
+saya harus edit mana saja dan bagaimana saya menggunakan variabel pimpinan tersebut di blangko suratnya ..
+ perlu upload file gak bro ? 
+
+7. pada saat cetak surat tolong open tab ia untul preview dokumennya
+8. cetak laporan open new tap preview
+
+terus ketika user upload file seharusnya keluarkan proses loading dan kalau udh selesai uploadnya maka reload tabel datanya sehingga user dapat melihat perubahannya (sudah )
+
+lalu ketika user cetak surat dan laporan gak perlu disimpan di googledrivenya disimpan digoogle drive (sudah)
+
+pada halaman pengembalian
+
+------------------------
+
+Daftar Pengembalian
+pada tabel saya ingin menampilkaan semua data tanpa terikat tahun (sudah )
+
+
+pada halaman penggunaan ketika saya memilih filter periode tahun tidak usah memfilter (sudah)
+
+pada detail penggunaaan ketika user telah mengupload file Unggah Scan Surat Bertanda Tangan maka file tersebut munculkan di detail dan ketika diklik new tap file pdfnya
+dan tambahkan pada aksi ketika user telah upload file surat berttd ketika diklik akan new tap membuka file pdfnya (sudah )
+
+menurut saya sebelum diupload filenya tolong direname terlebih dahulu agar lebih rapi dan namanya lebih tersetruktur
+
+
+--------------------------
+pemindahan barang
+pada form saya menginginkan ketika user memilih barang terdapat informasi lokasi awal dan user memilih lokasi tujuan
+apabila user menambahkan barang lagi maka terdapat informasi lokasi awal dan user memilih lokasi tujuan
+jadi perbarang itu bisa beda lokasi tujuan 
