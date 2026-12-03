@@ -3,6 +3,21 @@
    pengambilan barang, dan pengembalian barang. */
 
 // ---------- detail transaksi generik (modal) ----------
+function urutkanBarangBMN(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice().sort(function (a, b) {
+    const objA = (a && a.barang) ? a.barang : (a || {});
+    const objB = (b && b.barang) ? b.barang : (b || {});
+    const kodeA = String(objA.kodeBarang || a.kodeBarang || '').trim();
+    const kodeB = String(objB.kodeBarang || b.kodeBarang || '').trim();
+    const cmpKode = kodeA.localeCompare(kodeB, undefined, { numeric: true, sensitivity: 'base' });
+    if (cmpKode !== 0) return cmpKode;
+    const nupA = String(objA.nupBaru || objA.nupLama || objA.nup || a.nupBaru || a.nupLama || a.nup || '').trim();
+    const nupB = String(objB.nupBaru || objB.nupLama || objB.nup || b.nupBaru || b.nupLama || b.nup || '').trim();
+    return nupA.localeCompare(nupB, undefined, { numeric: true, sensitivity: 'base' });
+  });
+}
+
 function segarkanDiamDiam() {
   if (typeof window._bmnSegarkanAktif === 'function') {
     return window._bmnSegarkanAktif();
@@ -198,7 +213,7 @@ async function HalPeminjaman(konten) {
         }
       },
       { judul: 'Barang, Merk & NUP', render: function (g) {
-          const daftar = g.items || [];
+          const daftar = urutkanBarangBMN(g.items || []);
           const tampil = daftar.slice(0, 2);
           const sisa = daftar.length - tampil.length;
           return h('div', { class: 'stack', style: { gap: '4px' } },
@@ -518,7 +533,7 @@ if (sudahKembali) {
   }).catch(function () {});
 
   // Daftar barang dengan tampilan bersih (tanpa badge warna-warni berlapis)
-  const daftarBarangEl = h('div', { class: 'stack gap-sm' }, g.items.map(function (i) {
+  const daftarBarangEl = h('div', { class: 'stack gap-sm' }, urutkanBarangBMN(g.items).map(function (i) {
     const infoKondisi = i.kondisiAkhir || i.kondisiAwal || 'Baik';
     return barisBarang(
       i.namaBarang,
@@ -559,7 +574,7 @@ const isi = h('div', { class: 'stack' },
   });
 }
 function AmbilModal(g, selesai) {
-  const baris = g.items.map(function (i) {
+  const baris = urutkanBarangBMN(g.items).map(function (i) {
     const cb = h('input', { type: 'checkbox', style: { width: '18px', height: '18px', accentColor: 'var(--teal)' }, 'aria-label': 'Terverifikasi ' + i.namaBarang });
     const s = h('select', { class: 'input', 'aria-label': 'Kondisi ' + i.namaBarang, style: { width: '150px' } }, KONDISI_LIST.map(function (k) { return h('option', { value: k, selected: k === i.kondisiAwal }, k); }));
     s.value = i.kondisiAwal || 'Baik';
@@ -900,7 +915,7 @@ async function HalPemindahan(konten) {
         }
       },
       { judul: 'Barang, Merk & NUP', render: function (g) {
-          const daftar = g.items || [];
+          const daftar = urutkanBarangBMN(g.items || []);
           const tampil = daftar.slice(0, 2);
           const sisa = daftar.length - tampil.length;
           return h('div', { class: 'stack', style: { gap: '4px' } },
@@ -1143,7 +1158,7 @@ function DetailPemindahan(g) {
     jumlah: g.items.length,
     aksi: [],
     kontenAtas: kontenDuaSisi,
-    items: g.items.map(function (i) {
+    items: urutkanBarangBMN(g.items).map(function (i) {
       return barisBarang(
         i.namaBarang,
         i.nup,
@@ -1313,8 +1328,22 @@ async function FormPemindahan(editData) {
       return '';
     }
 
+    function urutkanKeysPindah() {
+      return Object.keys(terpilihMap).sort(function (idA, idB) {
+        const bA = terpilihMap[idA].barang || {};
+        const bB = terpilihMap[idB].barang || {};
+        const kodeA = String(bA.kodeBarang || '').trim();
+        const kodeB = String(bB.kodeBarang || '').trim();
+        const cmpKode = kodeA.localeCompare(kodeB, undefined, { numeric: true, sensitivity: 'base' });
+        if (cmpKode !== 0) return cmpKode;
+        const nupA = String(bA.nupBaru || bA.nupLama || bA.nup || '').trim();
+        const nupB = String(bB.nupBaru || bB.nupLama || bB.nup || '').trim();
+        return nupA.localeCompare(nupB, undefined, { numeric: true, sensitivity: 'base' });
+      });
+    }
+
     function renderTerpilih() {
-      const keys = Object.keys(terpilihMap);
+      const keys = urutkanKeysPindah();
       labelTerpilih.textContent = 'Barang dialokasikan (' + keys.length + ' / 30 unit)';
       kosongkan(wadahTerpilih);
 
@@ -1453,7 +1482,7 @@ async function FormPemindahan(editData) {
         wadahTerpilih
       ),
       ambil: function () {
-        return Object.keys(terpilihMap).map(function (id) {
+        return urutkanKeysPindah().map(function (id) {
           const entry = terpilihMap[id];
           return {
             barangId: id,
@@ -1556,7 +1585,7 @@ async function HalPengembalian(konten) {
         }
       },
       { judul: 'Barang, Merk & NUP', render: function (g) {
-          const daftar = g.items || [];
+          const daftar = urutkanBarangBMN(g.items || []);
           const tampil = daftar.slice(0, 2);
           const sisa = daftar.length - tampil.length;
           return h('div', { class: 'stack', style: { gap: '4px' } },
@@ -1798,7 +1827,7 @@ function DetailPengembalian(g) {
     jumlah: g.items.length,
     aksi: [],
     kontenAtas: kontenAtas,
-    items: g.items.map(function (i) {
+    items: urutkanBarangBMN(g.items).map(function (i) {
       const catBersih = String(i.catatan || '').replace(/\[(Asal|KondisiAwal):[^\]]*\]/g, '').trim();
       const metaBarang = [i.merk, catBersih ? 'Catatan: ' + catBersih : ''].filter(Boolean).join(' · ');
       return barisBarang(i.namaBarang, i.nup, metaBarang, badge(i.kondisi));
@@ -1897,8 +1926,22 @@ async function FormPengembalian(opsi) {
       const labelTerpilih = h('div', { class: 'lbl' });
       const wadahTerpilih = h('div', { class: 'stack gap-sm' });
 
+      function urutkanKeysBast() {
+        return Object.keys(terpilihMap).sort(function (idA, idB) {
+          const bA = terpilihMap[idA].barang || {};
+          const bB = terpilihMap[idB].barang || {};
+          const kodeA = String(bA.kodeBarang || '').trim();
+          const kodeB = String(bB.kodeBarang || '').trim();
+          const cmpKode = kodeA.localeCompare(kodeB, undefined, { numeric: true, sensitivity: 'base' });
+          if (cmpKode !== 0) return cmpKode;
+          const nupA = String(bA.nupBaru || bA.nupLama || bA.nup || '').trim();
+          const nupB = String(bB.nupBaru || bB.nupLama || bB.nup || '').trim();
+          return nupA.localeCompare(nupB, undefined, { numeric: true, sensitivity: 'base' });
+        });
+      }
+
       function renderTerpilihBast() {
-        const keys = Object.keys(terpilihMap);
+        const keys = urutkanKeysBast();
         labelTerpilih.textContent = 'Barang dikembalikan (' + keys.length + ' unit) — Kondisi dapat diubah per barang';
         kosongkan(wadahTerpilih);
 
@@ -2159,7 +2202,7 @@ async function FormPengembalian(opsi) {
     if (!terpilih) { pasang(wadahIdn); pasang(wadahItem); return; }
     pasang(wadahIdn, h('div', { class: 'card compact', style: { background: 'var(--subtle)', boxShadow: 'none' } }, h('div', { class: 'eyebrow' }, 'Identitas pemegang terdaftar'), h('div', { class: 'mt-sm' }, kv([['Nama', terpilih.nama], [terpilih.status, terpilih.nomorInduk, true], ['Jabatan', terpilih.jabatan]]))));
     pasang(wadahItem, h('div', { class: 'lbl' }, 'Daftar barang & verifikasi fisik'));
-    terpilih.items.forEach(function (i) {
+    urutkanBarangBMN(terpilih.items).forEach(function (i) {
       const checked = isEdit ? !!i._tercentang : true;
       const cb = h('input', { type: 'checkbox', checked: checked, style: { width: '18px', height: '18px', accentColor: 'var(--teal)' }, 'aria-label': 'Kembalikan ' + i.namaBarang });
       const kondisiAwal = i.kondisi || i.kondisiAwal || 'Baik';
@@ -2211,7 +2254,17 @@ async function FormPengembalian(opsi) {
       if (!bastState) return;
       const idnVal = bastState.pengembali.ambil();
       if (!idnVal.nama || !idnVal.nomorInduk) { toast('Pilih pegawai yang mengembalikan terlebih dulu.', 'err'); return; }
-      const keys = Object.keys(bastState.terpilihMap);
+      const keys = Object.keys(bastState.terpilihMap).sort(function (idA, idB) {
+        const bA = bastState.terpilihMap[idA].barang || {};
+        const bB = bastState.terpilihMap[idB].barang || {};
+        const kodeA = String(bA.kodeBarang || '').trim();
+        const kodeB = String(bB.kodeBarang || '').trim();
+        const cmpKode = kodeA.localeCompare(kodeB, undefined, { numeric: true, sensitivity: 'base' });
+        if (cmpKode !== 0) return cmpKode;
+        const nupA = String(bA.nupBaru || bA.nupLama || bA.nup || '').trim();
+        const nupB = String(bB.nupBaru || bB.nupLama || bB.nup || '').trim();
+        return nupA.localeCompare(nupB, undefined, { numeric: true, sensitivity: 'base' });
+      });
       if (!keys.length) { toast('Pilih minimal satu barang BMN.', 'err'); return; }
 
       let statusBersih = String(idnVal.status || 'NIP').trim().toUpperCase();
@@ -2332,7 +2385,7 @@ async function HalPenggunaan(konten) {
         }
       },
       { judul: 'Barang, Merk & NUP', render: function (g) {
-          const daftar = g.items || [];
+          const daftar = urutkanBarangBMN(g.items || []);
           const tampil = daftar.slice(0, 2);
           const sisa = daftar.length - tampil.length;
           return h('div', { class: 'stack', style: { gap: '4px' } },
@@ -2597,7 +2650,7 @@ const kolomKanan = h('div', {
     jumlah: g.items.length,
     aksi: aksi,
     kontenAtas: kontenDuaSisi,
-    items: g.items.map(function (i) {
+    items: urutkanBarangBMN(g.items).map(function (i) {
       return barisBarang(
         i.namaBarang,
         i.nup,
@@ -2734,8 +2787,22 @@ const izinIds = isEdit ? editData.items.map(function (i) { return String(i.baran
       return '';
     }
 
+    function urutkanKeysGuna() {
+      return Object.keys(terpilihMap).sort(function (idA, idB) {
+        const bA = terpilihMap[idA].barang || {};
+        const bB = terpilihMap[idB].barang || {};
+        const kodeA = String(bA.kodeBarang || '').trim();
+        const kodeB = String(bB.kodeBarang || '').trim();
+        const cmpKode = kodeA.localeCompare(kodeB, undefined, { numeric: true, sensitivity: 'base' });
+        if (cmpKode !== 0) return cmpKode;
+        const nupA = String(bA.nupBaru || bA.nupLama || bA.nup || '').trim();
+        const nupB = String(bB.nupBaru || bB.nupLama || bB.nup || '').trim();
+        return nupA.localeCompare(nupB, undefined, { numeric: true, sensitivity: 'base' });
+      });
+    }
+
     function renderTerpilih() {
-      const keys = Object.keys(terpilihMap);
+      const keys = urutkanKeysGuna();
       labelTerpilih.textContent = 'Barang dialokasikan (' + keys.length + ' / 20 unit)';
       kosongkan(wadahTerpilih);
 
@@ -2871,7 +2938,7 @@ const izinIds = isEdit ? editData.items.map(function (i) { return String(i.baran
         wadahTerpilih
       ),
       ambil: function () {
-        return Object.keys(terpilihMap).map(function (id) {
+        return urutkanKeysGuna().map(function (id) {
           return { barangId: id, kondisi: terpilihMap[id].kondisi };
         });
       }
@@ -2944,8 +3011,7 @@ async function HalPengambilan(konten) {
     pasang(daftar, tampil.length ? tampil.map(function (g) {
       return h('div', { class: 'card compact' }, h('div', { class: 'row between wrap' }, h('div', null, h('div', { class: 'mono strong' }, g.kode), h('div', { class: 'strong mt-sm' }, g.nama), h('div', { class: 'sub' }, g.unitKerja + ' • ' + rentangTgl(g.tglPeminjam, g.rencanaKembali))),
         h('div', { class: 'row' }, badge('Diajukan'), h('button', { class: 'btn primary', type: 'button', onclick: function () { AmbilModal(g); } }, icon('check', 16), 'Proses Pengambilan'))),
-        h('div', { class: 'row wrap mt-sm' }, g.items.map(function (i) { return h('span', { class: 'chip', style: { padding: '4px 12px' } }, i.namaBarang, h('span', { class: 'mono faint' }, i.nup)); })));
-    }) : h('div', { class: 'card' }, kosongView(q ? 'Pengajuan tidak ditemukan.' : 'Tidak ada pengajuan yang menunggu diambil.', 'box')));
+        h('div', { class: 'row wrap mt-sm' }, urutkanBarangBMN(g.items).map(function (i) { return h('span', { class: 'chip', style: { padding: '4px 12px' } }, i.namaBarang, h('span', { class: 'mono faint' }, i.nup)); }))); }) : h('div', { class: 'card' }, kosongView(q ? 'Pengajuan tidak ditemukan.' : 'Tidak ada pengajuan yang menunggu diambil.', 'box')));
   }
   pasang(konten, kepalaHalaman('Pengambilan Barang', 'Verifikasi fisik dan konfirmasi penyerahan barang kepada peminjam. Setelah dikonfirmasi, pengajuan terkunci dari pengeditan.'),
     h('div', { class: 'card' }, cari, h('div', { class: 'sub mt-sm' }, data.length + ' pengajuan menunggu diambil')), daftar);
@@ -2963,8 +3029,7 @@ async function HalKembaliBarang(konten) {
       kolom: [
         { judul: 'Kode', kelas: 'code', render: function (g) { return g.kode; } },
         { judul: sumber === 'Penggunaan' ? 'Pengguna' : 'Peminjam', render: function (g) { return h('div', null, h('div', { class: 'strong' }, g.nama), h('div', { class: 'small' }, g.jabatan)); } },
-        { judul: 'Barang', render: function (g) { return g.items.length + ' unit — ' + g.items.map(function (i) { return i.namaBarang; }).join(', '); } },
-        { judul: sumber === 'Penggunaan' ? 'Mulai' : 'Jatuh Tempo', render: function (g) { return sumber === 'Penggunaan' ? tglPendek(g.tanggal) : h('div', null, tglPendek(g.rencanaKembali), g.rencanaKembali < hi ? h('div', null, badge('Terlambat', 'b-red')) : null); } },
+        { judul: 'Barang', render: function (g) { return g.items.length + ' unit — ' + urutkanBarangBMN(g.items).map(function (i) { return i.namaBarang; }).join(', '); } },{ judul: sumber === 'Penggunaan' ? 'Mulai' : 'Jatuh Tempo', render: function (g) { return sumber === 'Penggunaan' ? tglPendek(g.tanggal) : h('div', null, tglPendek(g.rencanaKembali), g.rencanaKembali < hi ? h('div', null, badge('Terlambat', 'b-red')) : null); } },
         { judul: '', kelas: 'right', render: function (g) { return h('button', { class: 'btn sm primary', type: 'button', onclick: function () { FormPengembalian({ sumber: sumber, refKode: g.kode }); } }, icon('undo', 14), 'Proses'); } }
       ]
     });
