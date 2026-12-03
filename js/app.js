@@ -17,8 +17,10 @@ function HalamanSetup() {
 
 function route() {
   if (!configSiap()) { HalamanSetup(); return; }
-  const hash = location.hash || '#/form';
+  const rawHash = location.hash || '';
+  const hash = rawHash || '#/form';
   if (hash.indexOf('#/app') === 0) { AdminPasang(adminNama()); return; }
+  if (!rawHash && Sesi.ambil()) { location.hash = '#/app/dashboard'; return; }
   switch (hash.split('?')[0]) {
     case '#/sukses': HalamanSukses(); break;
     case '#/cek': HalamanCek(); break;
@@ -28,6 +30,9 @@ function route() {
   }
 }
 
+window.addEventListener('storage', function (e) {
+  if (e.key === 'bmn_sesi') route();
+});
 window.addEventListener('hashchange', route);
 window.addEventListener('unhandledrejection', function (e) { if (e && e.reason && e.reason.message) toast(e.reason.message, 'err'); });
 route();

@@ -3,6 +3,13 @@
    pengambilan barang, dan pengembalian barang. */
 
 // ---------- detail transaksi generik (modal) ----------
+function segarkanDiamDiam() {
+  if (typeof window._bmnSegarkanAktif === 'function') {
+    return window._bmnSegarkanAktif();
+  }
+  return AdminRender();
+}
+
 function DetailTransaksi(o) {
   let d;
 const hapus = o.sembunyiHapus ? null : h('button', { class: 'btn danger', type: 'button' }, icon('trash', 16), 'Hapus');
@@ -11,11 +18,10 @@ if (hapus) {
     const ya = await konfirmasi({ judul: 'Hapus transaksi?', pesan: o.pesanHapus || 'Transaksi ' + o.kode + ' akan dihapus permanen.', bahaya: true, ya: 'Ya, hapus' });
     if (!ya) return;
     const r = await jalankan(hapus, function () { return api(o.hapusAksi, { kode: o.kode }); }, 'Transaksi dihapus.');
-    if (r) { d.tutup(); AdminRender(); }
+    if (r) { d.tutup(); segarkanDiamDiam(); }
   });}
 
-const arsip = h('button', { class: 'btn outline', type: 'button', onclick: function () { ModalArsipUnggah({ jenis: o.jenis, kode: o.kode, onSelesai: function () { d.tutup(); AdminRender(); } }); } }, icon('upload', 16), 'Unggah Scan');
-  const isi = h('div', { class: 'stack' },
+const arsip = h('button', { class: 'btn outline', type: 'button', onclick: function () { ModalArsipUnggah({ jenis: o.jenis, kode: o.kode, onSelesai: function () { d.tutup(); segarkanDiamDiam(); } }); } }, icon('upload', 16), 'Unggah Scan'); const isi = h('div', { class: 'stack' },
     h('div', { class: 'row between wrap' }, h('div', { class: 'mono strong', style: { fontSize: '16px' } }, o.kode), h('div', { class: 'row wrap' }, o.badges || [])),
     o.kontenAtas ? o.kontenAtas : kv(o.kv),
     h('div', null, h('div', { class: 'lbl mb' }, 'Daftar barang (' + o.jumlah + ' unit)'), h('div', { class: 'stack gap-sm' }, o.items)),
@@ -350,18 +356,49 @@ async function HalPeminjaman(konten) {
         }
       }]
   });
-  tabel.set(terfilter);
+tabel.set(terfilter);
 
-const hit = function (s) { return terfilter.filter(function (g) { return g.statusPeminjaman === s; }).length; };
+  const wadahKpiPinjam = h('div');
+  const kartuPinjam = kartuTabel(tabel, 'Tabel Data Peminjaman', 'Total ' + data.length + ' transaksi peminjaman');
+  function renderKpiPinjam() {
+    const hit = function (s) { return terfilter.filter(function (g) { return g.statusPeminjaman === s; }).length; };
+    pasang(wadahKpiPinjam, h('div', { class: 'kpis' },
+      mini('clip', terfilter.length, 'Total pengajuan'),
+      mini('clock', hit('Diajukan'), 'Menunggu diambil'),
+      mini('box', hit('Sudah Diambil'), 'Sedang dipinjam'),
+      mini('check', hit('Dikembalikan'), 'Telah dikembalikan')
+    ));
+    const subEl = kartuPinjam.querySelector('.sub');
+    if (subEl) subEl.textContent = 'Total ' + terfilter.length + ' transaksi peminjaman';
+  }
+  renderKpiPinjam();
+
+  window._bmnSegarkanAktif = async function () {
+    try {
+      const baru = await api('peminjaman.list', { semua: true });
+      terfilter.splice(0, terfilter.length, ...baru);
+      rentang.length = 0;
+      baru.forEach(function (g) {
+        if (g.statusPeminjaman !== 'Dikembalikan') {
+          g.items.forEach(function (i) { rentang.push({ mulai: g.tglPeminjam, sampai: g.rencanaKembali, status: g.statusPeminjaman, g: g, i: i }); });
+        }
+      });
+      kal.setMarks(petaMarks(rentang));
+      tampilTgl(hariIniISO());
+      renderKpiPinjam();
+      tabel.set(terfilter, true);
+    } catch (e) { /* abaikan */ }
+  };
+
   pasang(konten,
     kepalaHalaman('Daftar Transaksi Peminjaman BMN', 'Kelola alur peminjaman, verifikasi fisik inventaris, dan penerbitan surat resmi. Menampilkan seluruh riwayat.', [
       h('button', { class: 'btn outline', type: 'button', onclick: function () { ModalSettingPimpinan('peminjaman', 'Peminjaman BMN'); } }, icon('shield', 16), 'Setting Pimpinan'),
       h('button', { class: 'btn light', type: 'button', onclick: function () { ModalLaporan('peminjaman'); } }, icon('printer', 16), 'Cetak Laporan'),
       h('button', { class: 'btn primary', type: 'button', onclick: function () { FormPeminjamanManual(); } }, icon('plus', 16), 'Tambah Peminjaman Manual')]),
-    h('div', { class: 'kpis' }, mini('clip', terfilter.length, 'Total pengajuan'), mini('clock', hit('Diajukan'), 'Menunggu diambil'), mini('box', hit('Sudah Diambil'), 'Sedang dipinjam'), mini('check', hit('Dikembalikan'), 'Telah dikembalikan')),
+    wadahKpiPinjam,
     h('div', { class: 'two' },
       h('div', { class: 'stack' }, h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, 'Jadwal reservasi'), h('div', { class: 'mt-sm' }, kal.el)), h('div', { class: 'card compact' }, judulTgl, h('div', { class: 'mt-sm' }, detailTgl))),
-      kartuTabel(tabel, 'Tabel Data Peminjaman', 'Total ' + data.length + ' transaksi peminjaman')));
+      kartuPinjam));
 
   if (Admin.autoBuka) {
     const ab = Admin.autoBuka; Admin.autoBuka = null;
@@ -374,12 +411,11 @@ async function HapusCepat(aksi, kode) {
   const ya = await konfirmasi({ judul: 'Hapus transaksi?', pesan: 'Transaksi ' + kode + ' akan dihapus permanen.', bahaya: true, ya: 'Ya, hapus' });
   if (!ya) return;
   try { 
-// 👇 BUNGKUS DENGAN denganLayar AGAR MUNCUL ANIMASI LOADING SAAT MENGHAPUS
     await denganLayar('Menghapus transaksi ' + kode + '…', function () {
       return api(aksi, { kode: kode });
     });
     toast('Transaksi dihapus.', 'ok'); 
-    AdminRender(); 
+    segarkanDiamDiam(); 
   } catch (e) { 
     toast(e.message, 'err'); 
   }}
@@ -389,11 +425,11 @@ function DetailPeminjaman(g) {
   const sudahKembali = g.statusPeminjaman === 'Dikembalikan' || g.items.some(function (i) { return i.statusPeminjaman === 'Dikembalikan'; });
 
   const aksi = [];
-  if (sudahKembali) {
+if (sudahKembali) {
     aksi.push(h('button', {
       class: 'btn outline',
       type: 'button',
-      onclick: function () { ModalArsipUnggah({ jenis: 'peminjaman', kode: g.kode, onSelesai: function () { d.tutup(); AdminRender(); } }); }
+      onclick: function () { ModalArsipUnggah({ jenis: 'peminjaman', kode: g.kode, onSelesai: function () { d.tutup(); segarkanDiamDiam(); } }); }
     }, icon('upload', 16), 'Unggah Scan'));
   }
   if (g.statusPeminjaman === 'Diajukan') {
@@ -550,7 +586,7 @@ ok.addEventListener('click', async function () {
     if (r) {
       d.tutup();
       if (selesai) selesai();
-      else AdminRender();
+      else segarkanDiamDiam();
       pratinjauDokumen('peminjaman', g.kode);
     }
   });
@@ -803,7 +839,7 @@ simpan.addEventListener('click', async function () {
     if (r && r !== true) {
       d.tutup();
       if (isEdit) {
-        AdminRender();
+        segarkanDiamDiam();
         if (langsung.checked) pratinjauDokumen('peminjaman', editData.kode);
       } else {
         const dd = bukaDialog({
@@ -993,10 +1029,28 @@ async function HalPemindahan(konten) {
       }]
   });
   tabel.set(data);
+  const wadahKpiPindah = h('div');
+  function renderKpiPindah() {
+    pasang(wadahKpiPindah, h('div', { class: 'kpis' },
+      mini('swap', data.length, 'Transaksi pemindahan'),
+      mini('box', data.reduce(function (a, g) { return a + g.items.length; }, 0), 'Barang dipindahkan')
+    ));
+  }
+  renderKpiPindah();
+
+  window._bmnSegarkanAktif = async function () {
+    try {
+      const baru = await api('pemindahan.list', { semua: true });
+      data.splice(0, data.length, ...baru);
+      renderKpiPindah();
+      tabel.set(data, true);
+    } catch (e) { /* abaikan */ }
+  };
+
  pasang(konten,
     kepalaHalaman('Pemindahan Barang BMN', 'Pencatatan perpindahan barang antar ruangan atau antar gedung, lengkap dengan berita acara. Menampilkan seluruh riwayat.', [h('button', { class: 'btn light', type: 'button', onclick: function () { ModalLaporan('pemindahan'); } }, icon('printer', 16), 'Cetak Laporan'),
       h('button', { class: 'btn primary', type: 'button', onclick: function () { FormPemindahan(); } }, icon('plus', 16), 'Tambah Pemindahan')]),
-    h('div', { class: 'kpis' }, mini('swap', data.length, 'Transaksi pemindahan'), mini('box', data.reduce(function (a, g) { return a + g.items.length; }, 0), 'Barang dipindahkan')),
+    wadahKpiPindah,
     kartuTabel(tabel, 'Daftar Pemindahan', 'Setelah tersimpan, lokasi barang di Data Barang BMN ikut diperbarui otomatis'));
 }
 
@@ -1463,11 +1517,12 @@ async function FormPemindahan(editData) {
     const pesanOk = isEdit ? 'Perubahan pemindahan disimpan.' : 'Pemindahan tersimpan.';
 
     const r = await jalankan(btn, function () { return api(aksiApi, payload); }, pesanOk);
-    if (r && r !== true) { d.tutup(); AdminRender(); if (sambil) pratinjauDokumen('pemindahan', r.kode); }
+    if (r && r !== true) { d.tutup(); segarkanDiamDiam(); if (sambil) pratinjauDokumen('pemindahan', r.kode); }
   }
   simpan.addEventListener('click', function () { kirim(simpan, false); });
   cetak.addEventListener('click', function () { kirim(cetak, true); });
 }
+
 // ============================================================
 // PENGEMBALIAN
 // ============================================================
@@ -1477,10 +1532,12 @@ async function HalPengembalian(konten) {
   const tahunList = Array.from(new Set(data.map(function (g) { return String(g.tglPengembalian || '').slice(0, 4); }).filter(function (y) { return /^\d{4}$/.test(y); }))).sort().reverse();
   const tabel = TabelData({
     kosong: 'Belum ada transaksi pengembalian pada periode ini.', cariPh: 'Cari kode, nama, merk, NUP, atau barang…',
-    cari: function (g) { return g.kode + ' ' + g.nama + ' ' + (g.nomorInduk || '') + ' ' + g.refKode + ' ' + g.items.map(function (i) { return i.namaBarang + ' ' + (i.merk || '') + ' ' + (i.nup || ''); }).join(' '); },
+    cari: function (g) {
+      return g.kode + ' ' + g.nama + ' ' + (g.nomorInduk || '') + ' ' + g.refKode + ' ' + g.items.map(function (i) { return i.namaBarang + ' ' + (i.merk || '') + ' ' + (i.nup || ''); }).join(' ');
+    },
     filter: [
       { kunci: 't', label: 'Semua tahun', opsi: tahunList, cocok: function (g, v) { return String(g.tglPengembalian || '').slice(0, 4) === v; } },
-      { kunci: 's', label: 'Semua sumber', opsi: ['Peminjaman', 'Penggunaan'], cocok: function (g, v) { return g.sumber === v; } }
+      { kunci: 's', label: 'Semua sumber', opsi: ['Peminjaman', 'Penggunaan', 'BAST / Lainnya'], cocok: function (g, v) { return g.sumber === v; } }
     ],
     kolom: [
       { judul: 'Kode', kelas: 'code', render: function (g) {
@@ -1491,7 +1548,7 @@ async function HalPengembalian(konten) {
           return h('span', { style: { whiteSpace: 'nowrap', fontSize: '12.5px' } }, tglPendek(g.tglPengembalian));
         }
       },
-     { judul: 'Pengembali', render: function (g) {
+      { judul: 'Pengembali', render: function (g) {
           return h('div', { style: { lineHeight: '1.35' } },
             h('div', { class: 'strong' }, g.nama),
             h('div', { class: 'small mono muted' }, g.nomorInduk || '—')
@@ -1524,9 +1581,10 @@ async function HalPengembalian(konten) {
         }
       },
       { judul: 'Sumber', render: function (g) {
+          const bClass = g.sumber === 'Penggunaan' ? 'b-indigo' : (g.sumber === 'BAST / Lainnya' ? 'b-teal' : 'b-blue');
           return h('div', { style: { whiteSpace: 'nowrap' } },
-            badge(g.sumber, g.sumber === 'Penggunaan' ? 'b-indigo' : 'b-blue'),
-            h('div', { class: 'small code mt-sm' }, g.refKode)
+            badge(g.sumber, bClass),
+            g.sumber !== 'BAST / Lainnya' ? h('div', { class: 'small code mt-sm' }, g.refKode) : null
           );
         }
       },
@@ -1620,13 +1678,6 @@ async function HalPengembalian(konten) {
             }
           }, '⋮');
 
-          if (!window._bmnTutupMenuTitik) {
-            window._bmnTutupMenuTitik = true;
-            document.addEventListener('click', function () {
-              document.querySelectorAll('.menu-titik-bmn').forEach(function (el) { el.style.display = 'none'; });
-            });
-          }
-
           wrap.appendChild(btnTitik);
           wrap.appendChild(menu);
 
@@ -1638,14 +1689,34 @@ async function HalPengembalian(konten) {
         }
       }]
   });
-  tabel.set(data);
-  const cnt = function (k) { return data.reduce(function (a, g) { return a + g.items.filter(function (i) { return i.kondisi === k; }).length; }, 0); };
-pasang(konten,
-   kepalaHalaman('Pengembalian Barang BMN', 'Berita acara pengembalian dari peminjaman maupun penggunaan jangka panjang. Menampilkan seluruh riwayat.', [
+ tabel.set(data);
+  const wadahKpiKembali = h('div');
+  function renderKpiKembali() {
+    const cnt = function (k) { return data.reduce(function (a, g) { return a + g.items.filter(function (i) { return i.kondisi === k; }).length; }, 0); };
+    pasang(wadahKpiKembali, h('div', { class: 'kpis' },
+      mini('checksq', data.length, 'Transaksi pengembalian'),
+      mini('check', cnt('Baik'), 'Kondisi baik'),
+      mini('alert', cnt('Rusak Ringan'), 'Rusak ringan'),
+      mini('x', cnt('Rusak Berat'), 'Rusak berat')
+    ));
+  }
+  renderKpiKembali();
+
+  window._bmnSegarkanAktif = async function () {
+    try {
+      const baru = await api('pengembalian.list', { semua: true });
+      data.splice(0, data.length, ...baru);
+      renderKpiKembali();
+      tabel.set(data, true);
+    } catch (e) { /* abaikan */ }
+  };
+
+  pasang(konten,
+    kepalaHalaman('Pengembalian Barang BMN', 'Berita acara pengembalian dari peminjaman, penggunaan jangka panjang, maupun BAST / Lainnya. Menampilkan seluruh riwayat.', [
       h('button', { class: 'btn outline', type: 'button', onclick: function () { ModalSettingPimpinan('pengembalian', 'Pengembalian BMN'); } }, icon('shield', 16), 'Setting Pimpinan'),
       h('button', { class: 'btn light', type: 'button', onclick: function () { ModalLaporan('pengembalian'); } }, icon('printer', 16), 'Cetak Laporan'),
       h('button', { class: 'btn primary', type: 'button', onclick: function () { FormPengembalian({}); } }, icon('plus', 16), 'Tambah Pengembalian')]),
-    h('div', { class: 'kpis' }, mini('checksq', data.length, 'Transaksi pengembalian'), mini('check', cnt('Baik'), 'Kondisi baik'), mini('alert', cnt('Rusak Ringan'), 'Rusak ringan'), mini('x', cnt('Rusak Berat'), 'Rusak berat')),
+    wadahKpiKembali,
     kartuTabel(tabel, 'Daftar Pengembalian'));
 }
 
@@ -1685,37 +1756,36 @@ function DetailPengembalian(g) {
     renderArsipList(cocok);
   }).catch(function () {});
 
-  // Susun 2 sisi sejajar: Kiri = Identitas Pengembali, Kanan = Rincian Pengembalian
+  const isBast = g.sumber === 'BAST / Lainnya';
   const kolomKiri = h('div', {
     class: 'card compact',
     style: { background: 'var(--subtle)', boxShadow: 'none', border: '1px solid var(--border)' }
   },
-    h('div', { class: 'eyebrow mb' }, 'Identitas Pengembali'),
+    h('div', { class: 'eyebrow mb' }, isBast ? 'Identitas Yang Mengembalikan (Pihak 2)' : 'Identitas Pengembali'),
     kv([
-      ['Nama pengembali', g.nama],
+      ['Nama', g.nama],
       [g.status || 'NIP', g.nomorInduk, true],
       ['Jabatan', g.jabatan]
     ])
   );
-
-const kolomKanan = h('div', {
+  const kolomKanan = h('div', {
     class: 'card compact',
     style: { background: 'var(--subtle)', boxShadow: 'none', border: '1px solid var(--border)' }
   },
     h('div', { class: 'eyebrow mb' }, 'Rincian Pengembalian'),
     kv([
       ['Tanggal kembali', tglPanjang(g.tglPengembalian)],
-      g.sumber === 'Penggunaan' ? ['Tanggal cetak surat', g.tglCetak ? tglPanjang(g.tglCetak) : tglPanjang(hariIniISO())] : null,
+      g.sumber !== 'Peminjaman' ? ['Tanggal cetak surat', g.tglCetak ? tglPanjang(g.tglCetak) : tglPanjang(hariIniISO())] : null,
       ['Sumber transaksi', g.sumber],
-      ['Kode referensi', g.refKode, true],
-      ['Alasan', g.alasan]
+      !isBast ? ['Kode referensi', g.refKode, true] : null,
+      isBast ? ['Keterangan', g.alasan || '—'] : ['Alasan', g.alasan]
     ].filter(Boolean))
   );
+  const kontenAtas = h('div', { class: 'grid g2' }, kolomKiri, kolomKanan);
 
-  const kontenDuaSisi = h('div', { class: 'grid g2' }, kolomKiri, kolomKanan);
-
-const dariPinjam = g.sumber === 'Peminjaman';
-  const d = DetailTransaksi({
+  const dariPinjam = g.sumber === 'Peminjaman';
+  const bClass = g.sumber === 'Penggunaan' ? 'b-indigo' : (isBast ? 'b-teal' : 'b-blue');
+  DetailTransaksi({
     jenis: 'pengembalian',
     kode: g.kode,
     sembunyiHapus: true,
@@ -1724,33 +1794,241 @@ const dariPinjam = g.sumber === 'Peminjaman';
     sembunyiArsip: dariPinjam,
     judul: 'Detail Pengembalian',
     sub: 'Berita acara pengembalian barang',
-    badges: [badge(g.sumber, g.sumber === 'Penggunaan' ? 'b-indigo' : 'b-blue')],
+    badges: [badge(g.sumber, bClass)],
     jumlah: g.items.length,
     aksi: [],
-    kontenAtas: kontenDuaSisi,
+    kontenAtas: kontenAtas,
     items: g.items.map(function (i) {
-      const metaBarang = [i.merk, i.catatan ? 'Catatan: ' + i.catatan : ''].filter(Boolean).join(' · ');
+      const catBersih = String(i.catatan || '').replace(/\[(Asal|KondisiAwal):[^\]]*\]/g, '').trim();
+      const metaBarang = [i.merk, catBersih ? 'Catatan: ' + catBersih : ''].filter(Boolean).join(' · ');
       return barisBarang(i.namaBarang, i.nup, metaBarang, badge(i.kondisi));
     }),
     tambahan: wadahArsip
   });
 }
 
-// opsi: {sumber, refKode}. Dipakai halaman Pengembalian, Pengembalian Barang, dan detail transaksi.
-// opsi: {sumber, refKode, editData}. Dipakai halaman Pengembalian, Pengembalian Barang, dan detail transaksi.
 async function FormPengembalian(opsi) {
   opsi = opsi || {};
   const editData = opsi.editData || null;
   const isEdit = !!(editData && editData.kode);
 
- let sumber = isEdit ? editData.sumber : (opsi.sumber || 'Peminjaman'), daftar = [], terpilih = null, rows = [];
+  let sumber = isEdit ? editData.sumber : (opsi.sumber || 'Peminjaman'), daftar = [], terpilih = null, rows = [];
   const tgl = fInput('tglPengembalian', { type: 'date', value: isEdit ? editData.tglPengembalian : hariIniISO() });
   const tglCetak = fInput('tglCetak', { type: 'date', value: (isEdit && editData.tglCetak) ? editData.tglCetak : hariIniISO() });
-  const alasan = h('select', { class: 'input', 'aria-label': 'Alasan pengembalian' }, h('option', { value: '' }, 'Pilih alasan'), ALASAN_LIST.map(function (a) { return h('option', { value: a }, a); })); if (isEdit && editData.alasan) alasan.value = editData.alasan;
+  const alasan = h('select', { class: 'input', 'aria-label': 'Alasan pengembalian' }, h('option', { value: '' }, 'Pilih alasan'), ALASAN_LIST.map(function (a) { return h('option', { value: a }, a); }));
+  if (isEdit && editData.alasan && editData.sumber === 'Penggunaan') alasan.value = editData.alasan;
 
-const tglCetakWrap = fField('Tanggal cetak surat', tglCetak, { wajib: true, hint: 'Terhubung ke {{TANGGAL_CETAK}} pada template surat' });
-const alasanWrap = fField('Alasan penutupan izin', alasan, { wajib: true });
-  const wadahSumber = h('div'), wadahItem = h('div', { class: 'stack gap-sm' }), wadahIdn = h('div');
+  const tglCetakWrap = fField('Tanggal cetak surat', tglCetak, { wajib: true, hint: 'Terhubung ke {{TANGGAL_CETAK}} pada template surat' });
+  const alasanWrap = fField('Alasan penutupan izin', alasan, { wajib: true });
+  const wadahSumber = h('div'), wadahItem = h('div', { class: 'stack gap-sm' }), wadahIdn = h('div'), wadahBast = h('div');
+
+  let bastState = null;
+
+  async function initBastMode() {
+    if (!bastState) {
+      let pegawaiList = [], barangList = [];
+      try {
+        const res = await denganLayar('Memuat data pegawai & barang...', function () {
+          return Promise.all([muatMaster('DaftarPegawai'), muatBarangOperator()]);
+        });
+        pegawaiList = res[0] || [];
+        barangList = res[1] || [];
+      } catch (e) {
+        toast(e.message, 'err');
+        return;
+      }
+
+      const kunciIdentitas = function (blok) {
+        ['[name="nama"]', '[name="status"]', '[name="nomorInduk"]', '[name="jabatan"]'].forEach(function (sel) {
+          const el = blok.el.querySelector(sel);
+          if (!el) return;
+          if (el.tagName === 'SELECT') el.disabled = true;
+          else el.readOnly = true;
+          el.style.background = 'var(--subtle)';
+          el.style.cursor = 'not-allowed';
+        });
+      };
+
+      const pengembali = BlokPegawai({ pegawai: pegawaiList, tampilUnit: false });
+      kunciIdentitas(pengembali);
+
+      if (isEdit && editData.sumber === 'BAST / Lainnya') {
+        const elSel = pengembali.el.querySelector('select:not([name="status"]):not([name="unit"])');
+        const elNama = pengembali.el.querySelector('[name="nama"]');
+        const elStatus = pengembali.el.querySelector('[name="status"]');
+        const elNip = pengembali.el.querySelector('[name="nomorInduk"]');
+        const elJab = pengembali.el.querySelector('[name="jabatan"]');
+        if (elSel) {
+          const cocok = pegawaiList.filter(function (p) {
+            const namaSama = String(p.nama || '').trim() === String(editData.nama || '').trim();
+            const nipP = String(p.nip || p.nomorInduk || '').replace(/\s+/g, '');
+            const nipE = String(editData.nomorInduk || '').replace(/\s+/g, '');
+            return nipP && nipE ? (namaSama && nipP === nipE) : namaSama;
+          })[0];
+          if (cocok) elSel.value = String(cocok.id);
+        }
+        if (elNama) elNama.value = editData.nama || '';
+        if (elStatus) elStatus.value = editData.status || 'NIP';
+        if (elNip) elNip.value = editData.nomorInduk || '';
+        if (elJab) elJab.value = editData.jabatan || '';
+        kunciIdentitas(pengembali);
+      }
+
+      const terpilihMap = {};
+      if (isEdit && editData.sumber === 'BAST / Lainnya' && Array.isArray(editData.items)) {
+        editData.items.forEach(function (it) {
+          const b = barangList.filter(function (x) { return String(x.id) === String(it.barangId); })[0] || {
+            id: it.barangId, namaBarang: it.namaBarang, merk: it.merk, nupBaru: it.nup, kondisi: it.kondisi
+          };
+          terpilihMap[String(b.id)] = { barang: b, kondisi: it.kondisi || b.kondisi || 'Baik', catatan: it.catatan || '' };
+        });
+      }
+
+      const inputCari = h('input', {
+        class: 'input',
+        type: 'search',
+        placeholder: 'Ketik nama barang, merk, kode barang, atau NUP untuk menambahkan…',
+        'aria-label': 'Cari aset BMN'
+      });
+      const hasilCari = h('div', {
+        class: 'stack gap-sm',
+        style: { maxHeight: '200px', overflowY: 'auto', border: '1px solid var(--border)', borderRadius: '10px', padding: '8px', background: '#fff' }
+      });
+      const labelTerpilih = h('div', { class: 'lbl' });
+      const wadahTerpilih = h('div', { class: 'stack gap-sm' });
+
+      function renderTerpilihBast() {
+        const keys = Object.keys(terpilihMap);
+        labelTerpilih.textContent = 'Barang dikembalikan (' + keys.length + ' unit) — Kondisi dapat diubah per barang';
+        kosongkan(wadahTerpilih);
+
+        if (!keys.length) {
+          wadahTerpilih.appendChild(h('div', {
+            class: 'sub',
+            style: { padding: '14px', textAlign: 'center', border: '1px dashed var(--border)', borderRadius: '10px', background: 'var(--subtle)' }
+          }, 'Belum ada barang dipilih. Cari dan pilih aset BMN pada kolom di atas.'));
+          return;
+        }
+
+        keys.forEach(function (id) {
+          const entry = terpilihMap[id];
+          const b = entry.barang;
+          const merk = b.merk || b.merkTipe || '';
+          const nup = b.nupBaru || b.nupLama || b.nup || '';
+          const meta = [merk, nup ? 'NUP: ' + nup : '', b.kodeBarang ? 'Kode: ' + b.kodeBarang : ''].filter(Boolean).join(' · ');
+
+          const selKondisi = h('select', {
+            class: 'input',
+            style: { width: '150px', height: '34px', fontSize: '13px' },
+            'aria-label': 'Kondisi ' + b.namaBarang,
+            onchange: function () { entry.kondisi = selKondisi.value; }
+          }, KONDISI_LIST.map(function (k) {
+            return h('option', { value: k, selected: k === entry.kondisi }, k);
+          }));
+
+          const btnHapus = h('button', {
+            class: 'btn icon bad',
+            type: 'button',
+            title: 'Hapus dari daftar',
+            onclick: function () {
+              delete terpilihMap[id];
+              renderTerpilihBast();
+              renderHasilCariBast();
+            }
+          }, icon('x', 15));
+
+          wadahTerpilih.appendChild(h('div', {
+            class: 'itemrow',
+            style: { flexWrap: 'wrap', background: 'var(--subtle)', borderColor: 'var(--teal)' }
+          },
+            icon('laptop'),
+            h('div', { class: 'grow' },
+              h('div', { class: 'nm' }, b.namaBarang),
+              h('div', { class: 'meta' }, meta || '—')
+            ),
+            h('div', { class: 'row', style: { gap: '8px', flexWrap: 'nowrap' } }, selKondisi, btnHapus)
+          ));
+        });
+      }
+
+      function renderHasilCariBast() {
+        const q = inputCari.value.toLowerCase().trim();
+        kosongkan(hasilCari);
+        const cocok = barangList.filter(function (b) {
+          if (!q) return true;
+          const teks = [b.namaBarang, b.merk, b.merkTipe, b.nupBaru, b.nupLama, b.nup, b.kodeBarang].join(' ').toLowerCase();
+          return teks.indexOf(q) > -1;
+        }).slice(0, 30);
+
+        if (!cocok.length) {
+          hasilCari.appendChild(h('div', { class: 'sub', style: { padding: '8px', textAlign: 'center' } }, 'Barang tidak ditemukan.'));
+          return;
+        }
+
+        cocok.forEach(function (b) {
+          const id = String(b.id);
+          const sudahAda = !!terpilihMap[id];
+          const merk = b.merk || b.merkTipe || '';
+          const nup = b.nupBaru || b.nupLama || b.nup || '';
+          const meta = [merk, nup ? 'NUP: ' + nup : ''].filter(Boolean).join(' · ');
+
+          const kanan = sudahAda
+            ? badge('Terpilih', 'b-teal')
+            : h('button', {
+                class: 'btn sm outline',
+                type: 'button',
+                onclick: function () {
+                  terpilihMap[id] = { barang: b, kondisi: b.kondisi || 'Baik', catatan: '' };
+                  renderTerpilihBast();
+                  renderHasilCariBast();
+                }
+              }, icon('plus', 14), 'Pilih');
+
+          hasilCari.appendChild(h('div', {
+            class: 'row between',
+            style: { padding: '7px 10px', borderRadius: '8px', background: sudahAda ? 'var(--subtle)' : 'transparent', gap: '8px' }
+          },
+            h('div', { class: 'grow', style: { minWidth: 0 } },
+              h('div', { class: 'strong', style: { fontSize: '13px' } }, b.namaBarang),
+              h('div', { class: 'small muted' }, meta || '—')
+            ),
+            kanan
+          ));
+        });
+      }
+
+      inputCari.addEventListener('input', renderHasilCariBast);
+      renderTerpilihBast();
+      renderHasilCariBast();
+
+      const ketInput = fArea('keteranganBast', {
+        ph: 'Keterangan pengembalian / nomor BAST (opsional)',
+        value: (isEdit && editData.sumber === 'BAST / Lainnya') ? (editData.keterangan || editData.alasan || '') : ''
+      });
+
+      bastState = {
+        pengembali: pengembali,
+        terpilihMap: terpilihMap,
+        ketInput: ketInput,
+        el: h('div', { class: 'stack' },
+          h('div', null,
+            h('h3', { class: 'mb' }, 'Identitas Yang Mengembalikan (Pihak 2)'),
+            pengembali.el,
+            h('div', { class: 'small muted mt-sm' }, 'Pihak 1 (Penerima) pada berita acara otomatis menggunakan data pimpinan yang diatur di menu Setting Pimpinan.')
+          ),
+          h('div', { class: 'stack gap-sm' },
+            h('h3', { class: 'mb' }, 'Pilih Barang BMN (Bisa lebih dari 1)'),
+            inputCari,
+            hasilCari,
+            labelTerpilih,
+            wadahTerpilih
+          ),
+          fField('Keterangan (Opsional)', ketInput)
+        )
+      };
+    }
+    pasang(wadahBast, bastState.el);
+  }
 
   // Panel Lokasi & Unit Penyimpanan Kembali (khusus sumber Penggunaan)
   const selGedungKembali = h('select', { class: 'input', 'aria-label': 'Gedung penyimpanan kembali' },
@@ -1812,30 +2090,37 @@ const alasanWrap = fField('Alasan penutupan izin', alasan, { wajib: true });
   const simpan = h('button', { class: 'btn outline', type: 'button' }, isEdit ? 'Simpan Perubahan' : 'Simpan');
   const cetak = h('button', { class: 'btn primary', type: 'button' }, icon('printer', 16), isEdit ? 'Simpan & Cetak Berita Acara' : 'Simpan & Cetak Berita Acara');
 
-function aturTombolAksi() {
+  function aturTombolAksi() {
     const dariPinjam = sumber === 'Peminjaman';
+    const dariGuna = sumber === 'Penggunaan';
     cetak.classList.toggle('hide', dariPinjam);
     simpan.className = dariPinjam ? 'btn primary' : 'btn outline';
-    panelLokasiKembali.classList.toggle('hide', dariPinjam);
+    panelLokasiKembali.classList.toggle('hide', !dariGuna);
     tglCetakWrap.classList.toggle('hide', dariPinjam);
+    alasanWrap.classList.toggle('hide', !dariGuna);
   }
   aturTombolAksi();
 
   async function muatSumber() {
     aturTombolAksi();
-    alasanWrap.classList.toggle('hide', sumber !== 'Penggunaan');
+    if (sumber === 'BAST / Lainnya') {
+      pasang(wadahSumber);
+      pasang(wadahIdn);
+      pasang(wadahItem);
+      await initBastMode();
+      return;
+    }
+    pasang(wadahBast);
 
-    // Jika mode Edit, sumber & refKode dikunci ke transaksi asal agar BA tetap konsisten
     if (isEdit) {
       pasang(wadahSumber, fField('Transaksi sumber (terkunci saat edit)', h('input', { class: 'input', value: editData.refKode + ' (' + editData.sumber + ')', disabled: true })));
 
-      // Ambil sisa barang aktif di transaksi sumber yang sama (jika pengembalian sebelumnya baru parsial)
       let sisaItems = [];
       try {
         const aktifList = await api('pengembalian.sumber', { sumber: sumber });
         const cocok = aktifList.filter(function (g) { return g.kode === editData.refKode; })[0];
         if (cocok) sisaItems = cocok.items.filter(function (x) { return !editData.items.some(function (y) { return y.barangId === x.barangId; }); });
-      } catch (e) { /* abaikan jika gagal memuat sisa */ }
+      } catch (e) { /* abaikan */ }
 
       const gabunganItems = editData.items.map(function (i) {
         return Object.assign({}, i, { _tercentang: true });
@@ -1887,33 +2172,80 @@ function aturTombolAksi() {
   }
 
   const blokSumber = isEdit ? null : h('div', null, h('div', { class: 'lbl mb' }, 'Sumber transaksi pengembalian'),
-    segmen([{ v: 'Peminjaman', t: 'Dari Peminjaman', ik: 'clock' }, { v: 'Penggunaan', t: 'Dari Penggunaan Aktif', ik: 'shield' }], sumber, function (v) { sumber = v; muatSumber(); }));
+    segmen([
+      { v: 'Peminjaman', t: 'Dari Peminjaman', ik: 'clock' },
+      { v: 'Penggunaan', t: 'Dari Penggunaan Aktif', ik: 'shield' },
+      { v: 'BAST / Lainnya', t: 'BAST / Lainnya', ik: 'file' }
+    ], sumber, function (v) { sumber = v; muatSumber(); }));
 
-const d = bukaDialog({
+  const d = bukaDialog({
     judul: isEdit ? 'Edit Pengembalian Barang BMN (' + editData.kode + ')' : 'Pencatatan Pengembalian Barang BMN',
-    sub: 'Penerimaan kembali aset setelah peminjaman atau purnatugas penggunaan', drawer: true,
-    isi: h('div', { class: 'stack' }, blokSumber,
-      wadahSumber, wadahIdn,
-  h('div', { class: 'grid g2' },
-          fField('Tanggal pengembalian', tgl, { wajib: true }),
-          tglCetakWrap
-        ),
-      alasanWrap, panelLokasiKembali, wadahItem,    h('div', { class: 'alert a-info' }, icon('info'), h('div', null,
+    sub: 'Penerimaan kembali aset setelah peminjaman, penggunaan jangka panjang, atau BAST / Lainnya',
+    drawer: true,
+    lebar: 'xl',
+    isi: h('div', { class: 'stack' },
+      blokSumber,
+      h('div', { class: 'grid g2' },
+        fField('Tanggal pengembalian', tgl, { wajib: true }),
+        tglCetakWrap
+      ),
+      wadahSumber,
+      wadahIdn,
+      alasanWrap,
+      panelLokasiKembali,
+      wadahItem,
+      wadahBast,
+      h('div', { class: 'alert a-info' }, icon('info'), h('div', null,
         isEdit
-          ? 'Perubahan tanggal, alasan, kondisi, atau item barang akan otomatis disinkronkan dengan transaksi sumber dan Data Barang BMN.'
-          : 'Status transaksi sumber akan menjadi Dikembalikan dan kondisi barang pada Data Barang BMN ikut diperbarui. Untuk penggunaan, kolom “Pengguna Saat Ini” dikosongkan.'
-      ))),
+          ? 'Perubahan tanggal, identitas, kondisi, atau item barang akan otomatis disinkronkan dengan Master Data Barang BMN.'
+          : 'Kondisi barang pada Data Barang BMN akan otomatis diperbarui sesuai hasil pemeriksaan pengembalian.'
+      ))
+    ),
     aksi: [h('button', { class: 'btn outline', type: 'button', onclick: function () { d.tutup(); } }, 'Batal'), simpan, cetak]
   });
+  d.el.style.width = 'min(760px, 100%)';
   kunciKlikLuarDialog(d);
 
   async function kirim(btn, sambil) {
+    if (sumber === 'BAST / Lainnya') {
+      if (!bastState) return;
+      const idnVal = bastState.pengembali.ambil();
+      if (!idnVal.nama || !idnVal.nomorInduk) { toast('Pilih pegawai yang mengembalikan terlebih dulu.', 'err'); return; }
+      const keys = Object.keys(bastState.terpilihMap);
+      if (!keys.length) { toast('Pilih minimal satu barang BMN.', 'err'); return; }
+
+      let statusBersih = String(idnVal.status || 'NIP').trim().toUpperCase();
+      if (statusBersih.indexOf('PPPK') > -1 || statusBersih === 'NIPPK') statusBersih = 'NIPPPK';
+      if (['NIP', 'NIPPPK', 'ID'].indexOf(statusBersih) < 0) statusBersih = 'NIP';
+
+      const payload = {
+        sumber: 'BAST / Lainnya',
+        tglPengembalian: tgl.value,
+        tglCetak: tglCetak.value,
+        nama: idnVal.nama,
+        status: statusBersih,
+        nomorInduk: idnVal.nomorInduk,
+        jabatan: idnVal.jabatan,
+        keterangan: bastState.ketInput.value.trim(),
+        items: keys.map(function (id) {
+          return { barangId: id, kondisi: bastState.terpilihMap[id].kondisi, catatan: '' };
+        })
+      };
+      if (isEdit) payload.kode = editData.kode;
+
+      const aksiApi = isEdit ? 'pengembalian.ubah' : 'pengembalian.simpan';
+      const pesanOk = isEdit ? 'Perubahan pengembalian disimpan.' : 'Pengembalian BAST / Lainnya tercatat.';
+     const r = await jalankan(btn, function () { return api(aksiApi, payload); }, pesanOk);
+      if (r && r !== true) { d.tutup(); segarkanDiamDiam(); if (sambil) pratinjauDokumen('pengembalian', r.kode); }
+      return;
+    }
+
     if (!terpilih) { toast('Pilih transaksi sumber terlebih dulu.', 'err'); return; }
     const dipilih = rows.filter(function (r) { return r.cb.checked; });
     if (!dipilih.length) { toast('Pilih minimal satu barang yang dikembalikan.', 'err'); return; }
     if (sumber === 'Penggunaan' && !alasan.value) { toast('Pilih alasan penutupan izin.', 'err'); return; }
 
-const payload = {
+    const payload = {
       tglPengembalian: tgl.value,
       tglCetak: sumber === 'Penggunaan' ? tglCetak.value : '',
       alasan: alasan.value,
@@ -1932,15 +2264,14 @@ const payload = {
     const aksiApi = isEdit ? 'pengembalian.ubah' : 'pengembalian.simpan';
     const pesanOk = isEdit ? 'Perubahan pengembalian disimpan.' : 'Pengembalian tercatat.';
 
-const r = await jalankan(btn, function () { return api(aksiApi, payload); }, pesanOk);
-    if (r && r !== true) { d.tutup(); AdminRender(); if (sambil) pratinjauDokumen('pengembalian', r.kode); }
+    const r = await jalankan(btn, function () { return api(aksiApi, payload); }, pesanOk);
+    if (r && r !== true) { d.tutup(); segarkanDiamDiam(); if (sambil) pratinjauDokumen('pengembalian', r.kode); }
   }
   simpan.addEventListener('click', function () { kirim(simpan, false); });
   cetak.addEventListener('click', function () { kirim(cetak, true); });
   muatSumber();
 }
 const ALASAN_LIST = ['Pensiun', 'Tidak Menjabat Lagi', 'Lainnya'];
-
 // ============================================================
 // PENGGUNAAN (jangka panjang)
 // ============================================================
@@ -2153,14 +2484,32 @@ async function HalPenggunaan(konten) {
     ]
   });
   tabel.set(data);
+  const wadahKpiGuna = h('div');
+  function renderKpiGuna() {
+    const aktifNow = data.filter(function (g) { return g.statusPenggunaan === 'Aktif'; });
+    pasang(wadahKpiGuna, h('div', { class: 'kpis' },
+      mini('laptop', aktifNow.length, 'Penggunaan aktif'),
+      mini('check', data.filter(function (g) { return g.statusPenggunaan === 'Dikembalikan' && String(g.tglDikembalikan).slice(0, 4) === thn; }).length, 'Dikembalikan tahun ' + thn),
+      mini('box', aktifNow.reduce(function (a, g) { return a + g.items.filter(function (i) { return i.statusPenggunaan === 'Aktif'; }).length; }, 0), 'Total barang digunakan')
+    ));
+  }
+  renderKpiGuna();
+
+  window._bmnSegarkanAktif = async function () {
+    try {
+      const baru = await api('penggunaan.list', { semua: true });
+      data.splice(0, data.length, ...baru);
+      renderKpiGuna();
+      tabel.set(data, true);
+    } catch (e) { /* abaikan */ }
+  };
+
   pasang(konten,
     kepalaHalaman('Penggunaan Barang BMN', 'Pemakaian aset bergerak jangka panjang oleh pegawai hingga pensiun atau tidak menjabat lagi. Menampilkan seluruh riwayat.', [
       h('button', { class: 'btn outline', type: 'button', onclick: function () { ModalSettingPimpinan('penggunaan', 'Penggunaan BMN'); } }, icon('shield', 16), 'Setting Pimpinan'),
       h('button', { class: 'btn light', type: 'button', onclick: function () { ModalLaporan('penggunaan'); } }, icon('printer', 16), 'Cetak Laporan'),
       h('button', { class: 'btn primary', type: 'button', onclick: function () { FormPenggunaan(); } }, icon('plus', 16), 'Tambah Penggunaan')]),
-    h('div', { class: 'kpis' }, mini('laptop', aktif.length, 'Penggunaan aktif'),
-      mini('check', data.filter(function (g) { return g.statusPenggunaan === 'Dikembalikan' && String(g.tglDikembalikan).slice(0, 4) === thn; }).length, 'Dikembalikan tahun ' + thn),
-      mini('box', aktif.reduce(function (a, g) { return a + g.items.filter(function (i) { return i.statusPenggunaan === 'Aktif'; }).length; }, 0), 'Total barang digunakan')),
+    wadahKpiGuna,
     kartuTabel(tabel, 'Daftar Transaksi Penggunaan'),
     h('div', { class: 'note' }, icon('file'), h('div', null, 'Aturan penerbitan dokumen: satu barang menghasilkan 1 lembar surat izin; lebih dari satu barang menghasilkan 2 lembar (halaman 1 data pengguna, halaman 2 lampiran rincian NUP).')));
 }
@@ -2573,7 +2922,7 @@ d.el.style.width = 'min(760px, 100%)';
     const r = await jalankan(btn, function () { return api(aksiApi, payload); }, pesanOk);
     if (r && r !== true) {
       d.tutup();
-      AdminRender();
+      segarkanDiamDiam();
       if (sambil) pratinjauDokumen('penggunaan', r.kode);
     }
   }

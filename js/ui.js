@@ -352,7 +352,15 @@ function TabelData(o) {
     }
   }
   gambar();
-  return { el: el, set: function (rows) { st.rows = rows || []; st.hal = 1; gambar(); }, rows: function () { return st.rows; } };
+  return {
+    el: el,
+    set: function (rows, tetapHalaman) {
+      st.rows = rows || [];
+      if (!tetapHalaman) st.hal = 1;
+      gambar();
+    },
+    rows: function () { return st.rows; }
+  };
 }
 
 // ---------- kalender ----------

@@ -1,13 +1,55 @@
 'use strict';
 /* Halaman data: Data Barang BMN, Data Master, Arsip Dokumen, Kelola User + Template Dokumen */
 
+window._bmnSegarkanAktif = null;
+function segarkanDiamDiam() {
+  if (typeof window._bmnSegarkanAktif === 'function') {
+    return window._bmnSegarkanAktif();
+  }
+  return AdminRender();
+}
+
+(function () {
+  function pasangPembungkusArsip() {
+    if (typeof ModalArsipUnggah === 'function' && !ModalArsipUnggah._dibungkusDiam) {
+      const asli = ModalArsipUnggah;
+      window.ModalArsipUnggah = function (o) {
+        o = Object.assign({}, o || {});
+        const cbAsli = o.onSelesai;
+        let sudahSegar = false;
+        const jalankanSegar = function (r) {
+          if (sudahSegar) return;
+          sudahSegar = true;
+          if (typeof cbAsli === 'function') cbAsli(r);
+          else segarkanDiamDiam();
+        };
+        o.onSelesai = jalankanSegar;
+
+        const renderAsli = window.AdminRender;
+        if (typeof renderAsli === 'function' && typeof window._bmnSegarkanAktif === 'function') {
+          window.AdminRender = function () {
+            window.AdminRender = renderAsli;
+            return jalankanSegar();
+          };
+          setTimeout(function () {
+            if (window.AdminRender !== renderAsli) window.AdminRender = renderAsli;
+          }, 120000);
+        }
+
+        return asli.call(this, o);
+      };
+      window.ModalArsipUnggah._dibungkusDiam = true;
+    }
+  }
+  pasangPembungkusArsip();
+  window.addEventListener('DOMContentLoaded', pasangPembungkusArsip);
+})();
 function saklar(aktif, onKlik, label) {
   const b = h('button', { type: 'button', class: 'switch' + (aktif ? ' on' : ''), role: 'switch', 'aria-checked': aktif ? 'true' : 'false', 'aria-label': label || 'Ubah status' });
   b.addEventListener('click', function () { onKlik(b); });
   return b;
 }
 async function simpanMaster(nama, data) { return api('master.simpan', { nama: nama, data: data }); }
-
 
 async function hapusMaster(nama, rec, ulang) {
   // 1. Munculkan dialog konfirmasi terlebih dahulu
@@ -58,7 +100,7 @@ async function HalBarang(konten) {
       }
       const baru = b.status === 'Publik' ? 'Private' : 'Publik';
       const r = await jalankan(btn, function () { return simpanMaster('DaftarBarang', Object.assign({}, b, { status: baru })); });
-      if (r) { b.status = baru; tabel.set(data); toast('Status barang: ' + baru + '.', 'ok'); }
+      if (r) { b.status = baru; tabel.set(data, true); renderKpiBarang(); toast('Status barang: ' + baru + '.', 'ok'); }
     }, 'Status publik ' + b.namaBarang);
 
     if (bukanBaik) {
@@ -100,7 +142,7 @@ const SEMUA_FILTER_BARANG = [
       return h('div', { class: 'acts' },
         iconAksi('clock', 'Kartu Kendali / Riwayat Aset', function () { ModalRiwayatBarang(b); }),
         iconAksi('edit', 'Ubah', function () { FormBarang(b); }),
-        iconAksi('trash', 'Hapus', function () { hapusMaster('DaftarBarang', b, AdminRender); }, true)
+        iconAksi('trash', 'Hapus', function () { cekDanHapusBarang(b); }, true)
       );
     } }
   ];
@@ -210,7 +252,7 @@ const SEMUA_FILTER_BARANG = [
       filter: filterAktif,
       kolom: kolomAktif
     });
-    tabel.set(data);
+tabel.set(data, true);
 
     pasang(wadahTabel, h('div', { class: 'card flush' },
       h('div', {
@@ -229,13 +271,118 @@ const SEMUA_FILTER_BARANG = [
 
   renderTabelBarang();
 
+  const wadahKpiBarang = h('div');
+  function renderKpiBarang() {
+    pasang(wadahKpiBarang, h('div', { class: 'kpis' },
+      mini('database', data.length, 'Total barang'),
+      mini('eye', data.filter(function (b) { return b.status === 'Publik'; }).length, 'Berstatus Publik'),
+      mini('lock', data.filter(function (b) { return b.status === 'Private'; }).length, 'Berstatus Private'),
+      mini('laptop', data.filter(function (b) { return b.penggunaSaatIni; }).length, 'Sedang digunakan')
+    ));
+  }
+  renderKpiBarang();
+
+ window._bmnSegarkanAktif = async function () {
+    try {
+      const baru = await muatMaster('DaftarBarang');
+      data.splice(0, data.length, ...baru);
+      renderKpiBarang();
+      if (tabel) tabel.set(data, true);
+      const subEl = wadahTabel.querySelector('.sub');
+      if (subEl) {
+        const jmlKolom = SEMUA_KOLOM_BARANG.filter(function (c) { return c.wajib || kolomTerpilih.has(c.id); }).length;
+        subEl.textContent = 'Menampilkan ' + jmlKolom + ' kolom aktif · ' + data.length + ' total barang';
+      }
+    } catch (e) { /* abaikan galat latar belakang */ }
+  };
+
   pasang(konten,
     kepalaHalaman('Master Data Inventaris Barang BMN', 'Registrasi aset, lokasi, dan kontrol visibilitas. Barang berstatus Publik tampil di form peminjaman; Private disembunyikan.', [
       h('button', { class: 'btn light', type: 'button', onclick: function () { ModalImporBarang(); } }, icon('upload', 16), 'Impor Data'),
       h('button', { class: 'btn primary', type: 'button', onclick: function () { FormBarang(null); } }, icon('plus', 16), 'Tambah Barang')]),
-    h('div', { class: 'kpis' }, mini('database', data.length, 'Total barang'), mini('eye', data.filter(function (b) { return b.status === 'Publik'; }).length, 'Berstatus Publik'),
-      mini('lock', data.filter(function (b) { return b.status === 'Private'; }).length, 'Berstatus Private'), mini('laptop', data.filter(function (b) { return b.penggunaSaatIni; }).length, 'Sedang digunakan')),
+    wadahKpiBarang,
     wadahTabel);
+}
+
+async function cekDanHapusBarang(b) {
+  let res;
+  try {
+    res = await denganLayar('Memeriksa linimasa transaksi barang…', function () {
+      return api('barang.riwayat', { barangId: b.id });
+    });
+  } catch (e) {
+    toast(e.message, 'err');
+    return;
+  }
+
+  const riwayat = (res && res.riwayat) || [];
+  if (!riwayat.length) {
+    hapusMaster('DaftarBarang', b, segarkanDiamDiam);
+    return;
+  }
+
+  const warnaJenis = {
+    Peminjaman: 'b-amber',
+    Pemindahan: 'b-blue',
+    Penggunaan: 'b-teal',
+    Pengembalian: 'b-green'
+  };
+
+  const daftarLinimasa = h('div', {
+    class: 'stack gap-sm',
+    style: { maxHeight: '340px', overflowY: 'auto', paddingRight: '4px' }
+  }, riwayat.map(function (item) {
+    return h('div', {
+      class: 'itemrow',
+      style: { alignItems: 'flex-start', flexDirection: 'column', gap: '6px' }
+    },
+      h('div', { class: 'row between wrap', style: { width: '100%' } },
+        h('div', { class: 'row wrap' },
+          badge(item.jenis, warnaJenis[item.jenis] || ''),
+          h('span', { class: 'mono strong', style: { fontSize: '12px' } }, item.kode || '—'),
+          item.status ? badge(item.status) : null
+        ),
+        h('span', { class: 'small muted' }, tglPanjang(item.tanggal))
+      ),
+      h('div', { class: 'strong', style: { fontSize: '13px' } }, item.pihak || '—'),
+      h('div', { class: 'sub' }, item.keterangan || '—'),
+      item.kondisi ? h('div', { class: 'small muted' }, 'Kondisi tercatat: ', h('b', null, item.kondisi)) : null
+    );
+  }));
+
+  const btnHapusDisabled = h('button', {
+    class: 'btn danger',
+    type: 'button',
+    disabled: true,
+    title: 'Tidak dapat dihapus karena barang memiliki riwayat transaksi',
+    style: { opacity: '0.45', cursor: 'not-allowed' }
+  }, icon('lock', 15), 'Hapus Barang (Terkunci)');
+
+  const d = bukaDialog({
+    judul: 'Barang Tidak Dapat Dihapus',
+    sub: (b.namaBarang || 'Aset BMN') + (b.nupBaru || b.nupLama ? ' • NUP: ' + (b.nupBaru || b.nupLama) : ''),
+    lebar: 'wide',
+    isi: h('div', { class: 'stack' },
+      h('div', { class: 'alert a-warn' },
+        icon('alert'),
+        h('div', null,
+          h('b', null, 'Penghapusan diblokir karena barang ini tercatat dalam ' + riwayat.length + ' transaksi.'),
+          h('div', { class: 'small mt-sm' }, 'Untuk menjaga keutuhan arsip & rekam jejak aset BMN, barang yang memiliki linimasa transaksi tidak diperbolehkan untuk dihapus. Jika barang sudah tidak layak pakai, ubah kondisinya menjadi ', h('b', null, 'Rusak Berat'), ' dan statusnya ke ', h('b', null, 'Private'), '.')
+        )
+      ),
+      h('div', null,
+        h('div', { class: 'row between mb' },
+          h('div', { class: 'lbl' }, 'Linimasa Transaksi Terkait (' + riwayat.length + ' catatan)'),
+          h('span', { class: 'small muted' }, 'Urutan terbaru di atas')
+        ),
+        daftarLinimasa
+      )
+    ),
+    aksi: [
+      h('button', { class: 'btn primary', type: 'button', onclick: function () { d.tutup(); } }, 'Mengerti, Tutup'),
+      btnHapusDisabled
+    ]
+  });
 }
 
 async function ModalRiwayatBarang(b) {
@@ -476,8 +623,8 @@ simpan.addEventListener('click', async function () {
       }
     }
 
-    const r = await jalankan(simpan, function () { return simpanMaster('DaftarBarang', v); }, 'Data barang tersimpan.');
-    if (r) { d.tutup(); AdminRender(); }
+   const r = await jalankan(simpan, function () { return simpanMaster('DaftarBarang', v); }, 'Data barang tersimpan.');
+    if (r) { d.tutup(); segarkanDiamDiam(); }
   });
 }
 
@@ -556,12 +703,21 @@ async function HalMaster(konten) {
   const tabel = TabelData({
     kosong: 'Belum ada data ' + cfg.judul.toLowerCase() + '.', cariPh: 'Cari ' + cfg.judul.toLowerCase() + '…',
     kolom: [{ judul: 'No', render: function (r) { return r.id; }, kelas: 'code' }].concat(cfg.kolom.map(function (c) { return { judul: c[1], kelas: c[2] ? 'code' : '', render: function (r) { return r[c[0]]; } }; }),
-      [{ judul: 'Aksi', kelas: 'right', render: function (r) { return h('div', { class: 'acts' }, iconAksi('edit', 'Ubah', function () { FormMaster(masterTab, r); }), iconAksi('trash', 'Hapus', function () { hapusMaster(masterTab, r, AdminRender); }, true)); } }])
+      [{ judul: 'Aksi', kelas: 'right', render: function (r) { return h('div', { class: 'acts' }, iconAksi('edit', 'Ubah', function () { FormMaster(masterTab, r); }), iconAksi('trash', 'Hapus', function () { hapusMaster(masterTab, r, segarkanDiamDiam); }, true)); } }])
   });
   tabel.set(data);
+  const kartuMaster = kartuTabel(tabel, 'Daftar ' + cfg.judul, data.length + ' data');
+  window._bmnSegarkanAktif = async function () {
+    try {
+      const baru = await muatMaster(masterTab);
+      tabel.set(baru, true);
+      const subEl = kartuMaster.querySelector('.sub');
+      if (subEl) subEl.textContent = baru.length + ' data';
+    } catch (e) { /* abaikan */ }
+  };
   pasang(konten, kepalaHalaman('Data Master Sistem', 'Pegawai, unit, gedung, ruang, dan kategori ruang. Data ini menjadi pilihan di seluruh formulir transaksi.', [
     h('button', { class: 'btn primary', type: 'button', onclick: function () { FormMaster(masterTab, null); } }, icon('plus', 16), 'Tambah ' + cfg.judul)]),
-    tabs, kartuTabel(tabel, 'Daftar ' + cfg.judul, data.length + ' data'));
+    tabs, kartuMaster);
 }
 
 async function FormMaster(nama, rec) {
@@ -592,7 +748,7 @@ const d = bukaDialog({ judul: (rec.id ? 'Ubah ' : 'Tambah ') + cfg.judul, kunci:
   simpan.addEventListener('click', async function () {
     const v = ambilNilai(form); if (rec.id) v.id = rec.id;
     const r = await jalankan(simpan, function () { return simpanMaster(nama, v); }, 'Data tersimpan.');
-    if (r) { d.tutup(); AdminRender(); }
+    if (r) { d.tutup(); segarkanDiamDiam(); }
   });
 }
 
@@ -616,14 +772,24 @@ async function HalArsip(konten) {
         try { const f = await denganLayar('Mengambil berkas…', function () { return api('arsip.unduh', { id: r.id }); }); unduhBase64(f.namaFile, f.mime, f.base64); } catch (e) { toast(e.message, 'err'); }
       }), iconAksi('trash', 'Hapus', async function () {
         if (!(await konfirmasi({ judul: 'Hapus arsip?', pesan: 'Berkas ' + r.namaFile + ' akan dihapus.', bahaya: true, ya: 'Ya, hapus' }))) return;
-        try { await api('arsip.hapus', { id: r.id }); toast('Arsip dihapus.', 'ok'); AdminRender(); } catch (e) { toast(e.message, 'err'); }
+        try { await api('arsip.hapus', { id: r.id }); toast('Arsip dihapus.', 'ok'); segarkanDiamDiam(); } catch (e) { toast(e.message, 'err'); }
       }, true)); } }
     ]
   });
   tabel.set(data);
+  const kartuArsip = kartuTabel(tabel, 'Arsip Dokumen', data.length + ' berkas');
+  window._bmnSegarkanAktif = async function () {
+    try {
+      const baru = await api('arsip.list', {});
+      data.splice(0, data.length, ...baru);
+      tabel.set(data, true);
+      const subEl = kartuArsip.querySelector('.sub');
+      if (subEl) subEl.textContent = baru.length + ' berkas';
+    } catch (e) { /* abaikan */ }
+  };
   pasang(konten, kepalaHalaman('Repositori Arsip Berita Acara & Surat Resmi', 'Hasil scan surat bertanda tangan basah. Pengunggahan bersifat opsional.', [
-    h('button', { class: 'btn primary', type: 'button', onclick: function () { ModalArsipUnggah({ onSelesai: AdminRender }); } }, icon('upload', 16), 'Unggah Scan Surat Baru')]),
-    kartuTabel(tabel, 'Arsip Dokumen', data.length + ' berkas'));
+    h('button', { class: 'btn primary', type: 'button', onclick: function () { ModalArsipUnggah({ onSelesai: segarkanDiamDiam }); } }, icon('upload', 16), 'Unggah Scan Surat Baru')]),
+    kartuArsip);
 }
 
 // ============================================================

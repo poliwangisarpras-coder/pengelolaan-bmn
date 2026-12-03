@@ -3,15 +3,16 @@
 
 const Sesi = {
   ambil() {
-    try { return JSON.parse(sessionStorage.getItem('bmn_sesi') || localStorage.getItem('bmn_sesi') || 'null'); } catch (e) { return null; }
+    try { return JSON.parse(localStorage.getItem('bmn_sesi') || 'null'); } catch (e) { return null; }
   },
   simpan(token, me, ingat) {
     this.hapus();
-    try { (ingat ? localStorage : sessionStorage).setItem('bmn_sesi', JSON.stringify({ token: token, me: me })); } catch (e) { /* penyimpanan diblokir */ }
+    try { localStorage.setItem('bmn_sesi', JSON.stringify({ token: token, me: me })); } catch (e) { /* penyimpanan diblokir */ }
   },
-  hapus() { try { sessionStorage.removeItem('bmn_sesi'); localStorage.removeItem('bmn_sesi'); } catch (e) { /* abaikan */ } }
+  hapus() {
+    try { localStorage.removeItem('bmn_sesi'); sessionStorage.removeItem('bmn_sesi'); } catch (e) { /* abaikan */ }
+  }
 };
-
 function configSiap() {
   const u = (window.APP_CONFIG && window.APP_CONFIG.GAS_URL) || '';
   return /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(u) && !/GANTI|XXXX/.test(u);
